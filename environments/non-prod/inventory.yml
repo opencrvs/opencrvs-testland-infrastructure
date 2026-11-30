@@ -124,3 +124,8 @@ all:
           labels:
             # Labels have index + 2 for backward compatibility with existing swarm setup
             role: data2
+        worker3:
+          ansible_host: 10.0.1.8
+          labels:
+            # Labels have index + 2 for backward compatibility with existing swarm setup
+            role: data3
