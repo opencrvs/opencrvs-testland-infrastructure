@@ -30,7 +30,7 @@ image:
 
 # The persistent volume is a hostPath, so the pod must stay on the same node.
 node_selector:
-  role: data2
+  role: data3
 
 # The agents run in this container. They clone opencrvs-core and run pnpm
 # install, builds and tests, so the limits are high.

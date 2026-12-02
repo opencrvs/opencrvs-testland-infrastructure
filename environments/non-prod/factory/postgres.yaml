@@ -28,7 +28,7 @@ image:
   tag: '0.8.1-pg17'
 
 node_selector:
-  role: data2
+  role: data3
 
 resources:
   requests:

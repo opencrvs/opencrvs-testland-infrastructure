@@ -14,7 +14,7 @@ The deployment uses no Mastra platform services:
 | Slack       | Optional: a Slack app in the OpenCRVS workspace             | Secret `factory-slack` |
 | Sandboxes   | Local: the agents run commands inside the Factory pod       | `factory.yaml`        |
 
-Both charts are the generic `opencrvs-addon` chart from `opencrvs-core/charts/opencrvs-addon`. Both pods stay on the node with the label `role: data2`, because their data is in hostPath folders on that node: `/data/factory` and `/data/factory-postgres`.
+Both charts are the generic `opencrvs-addon` chart from `opencrvs-core/charts/opencrvs-addon`. Both pods stay on the node with the label `role: data3`, because their data is in hostPath folders on that node: `/data/factory` and `/data/factory-postgres`.
 
 ## Security
 
