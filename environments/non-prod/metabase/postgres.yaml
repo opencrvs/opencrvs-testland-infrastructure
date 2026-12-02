@@ -54,7 +54,7 @@ persistence:
   enabled: true
   mountPath: /var/lib/postgresql/data
   storage_type: host_path
-  host_data_path: /data/metabase/data
+  host_data_path: /data/metabase-postgres
 
 env:
   POSTGRES_DB: metabase

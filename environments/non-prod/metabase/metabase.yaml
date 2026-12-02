@@ -83,7 +83,7 @@ env:
   MB_DB_TYPE: postgres
   MB_DB_HOST: postgres.metabase.svc.cluster.local
   MB_DB_PORT: '5432'
-  MB_DB_DBNAME: postgres
+  MB_DB_DBNAME: metabase
   # Need e.g. `sslmode=require`? Drop the MB_DB_* vars above and use a full
   # JDBC URI instead:
   # MB_DB_CONNECTION_URI: 'postgres://REPLACE_ME.postgres.example.com:5432/metabase?sslmode=require&user=...&password=...'
