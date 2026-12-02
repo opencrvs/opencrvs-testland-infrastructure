@@ -11,6 +11,7 @@ The deployment uses no Mastra platform services:
 | Network     | Policies that keep the agents away from other cluster pods  | `network-policy.yaml` |
 | Sign-in     | WorkOS                                                      | Secret `factory-secrets` |
 | GitHub      | A GitHub App that the OpenCRVS organization owns            | Secret `factory-github-app` |
+| Slack       | Optional: a Slack app in the OpenCRVS workspace             | Secret `factory-slack` |
 | Sandboxes   | Local: the agents run commands inside the Factory pod       | `factory.yaml`        |
 
 Both charts are the generic `opencrvs-addon` chart from `opencrvs-core/charts/opencrvs-addon`. Both pods stay on the node with the label `role: data2`, because their data is in hostPath folders on that node: `/data/factory` and `/data/factory-postgres`.
@@ -22,6 +23,7 @@ The agents run in the same container as the server, as the same user. An agent c
 - Install the GitHub App only on the repositories that Factory must change.
 - Let Factory take only issues that maintainers label (for example `AI Friendly`). Do not let it take issues from outside authors without a check.
 - `network-policy.yaml` blocks connections from the pod to private addresses, so the agents cannot reach the QA environments or the Kubernetes API. The pod can connect to the public internet.
+- A person who links a Slack account can start agents from Slack, with the same rights as in the web UI. Install the Slack app only in the OpenCRVS workspace.
 
 ## Set up
 
@@ -117,6 +119,17 @@ kubectl create secret generic factory-github-app \
   --from-literal=GITHUB_APP_WEBHOOK_SECRET=REPLACE_ME
 ```
 
+`factory.yaml` also reads the `factory-slack` secret. Make it with empty values, and fill them in when you set up [Slack](#slack):
+
+```bash
+kubectl create secret generic factory-slack \
+  --namespace factory \
+  --from-literal=SLACK_BOT_TOKEN= \
+  --from-literal=SLACK_SIGNING_SECRET= \
+  --from-literal=SLACK_CLIENT_ID= \
+  --from-literal=SLACK_CLIENT_SECRET=
+```
+
 ### 5. Install
 
 Run these commands from this folder:
@@ -143,6 +156,110 @@ kubectl -n factory logs deployment/factory -f
 2. In the onboarding wizard, select `opencrvs/opencrvs-core` and connect a model provider.
 3. Open **Settings → Work Intake → GitHub issues**, turn on **Sync GitHub issues** and select the repository.
 4. Change the intake rules so that only issues with the `AI Friendly` label get a card.
+
+## Slack
+
+The Slack app is optional. With it:
+
+- People talk to Factory in Slack. A person mentions the app in a channel or a thread, or sends it a direct message, and Factory starts a session for that thread. The session follows the thread, so later replies reach it without a mention.
+- Agents can ask the team a question in one channel. Factory posts nothing on its own. A message goes out only when an agent calls the `ask_team_in_slack` tool, and the tool tells the agent to use it only for decisions that block the work. The tool posts once in 24 hours for each issue or pull request, and at most 10 times in 24 hours in total.
+
+A question goes like this:
+
+1. The agent on a card posts the question in the channel. The post links the issue and the session that asked.
+2. People talk about it in the thread. When a person mentions the app, Factory starts a new session for the thread. That session gets the earlier messages of the thread.
+3. When the people agree, they ask the agent in the thread to send the answer to the session that asked. The agent sends it with `factory_signal_session`, and the session on the card continues.
+
+People can also answer in a comment on the issue or the pull request.
+
+The agent answers only people who linked their Slack account to Factory. Each person does this one time: in Factory, open **Settings → Connections** and click **Connect Slack**. The person must be a member of the Factory organization. Other people can write in the thread, but the agent does not answer them. They see a private "connect your account" message.
+
+Each Slack thread is a full session with its own checkout of the repository. So it uses a run slot and disk space, like a card.
+
+In `opencrvs/factory`, `src/mastra/index.ts` turns on Factory's Slack integration, and `src/mastra/slack-questions.ts` adds the question tool.
+
+### Set up the Slack app
+
+1. Open https://api.slack.com/apps, click **Create New App → From a manifest**, select the OpenCRVS workspace and paste this manifest:
+
+   ```yaml
+   display_information:
+     name: Factory
+     description: Mastra Factory agents for OpenCRVS
+   features:
+     app_home:
+       home_tab_enabled: false
+       messages_tab_enabled: true
+       messages_tab_read_only_enabled: false
+     bot_user:
+       display_name: Factory
+       always_online: true
+     assistant_view:
+       assistant_description: Mastra Factory agents for OpenCRVS
+   oauth_config:
+     redirect_urls:
+       - https://factory.opencrvs.dev/connect/slack/oidc/callback
+     scopes:
+       # "Sign in with Slack", which links a Slack account to a Factory user.
+       user:
+         - openid
+         - profile
+       bot:
+         - chat:write
+         - chat:write.public
+         - im:write
+         - channels:history
+         - channels:read
+         - groups:history
+         - groups:read
+         - im:history
+         - im:read
+         - mpim:history
+         - mpim:read
+         - app_mentions:read
+         - users:read
+         - reactions:write
+         - files:read
+         - files:write
+         - assistant:write
+   settings:
+     event_subscriptions:
+       request_url: https://factory.opencrvs.dev/api/agents/code-agent/channels/slack/webhook
+       bot_events:
+         - app_mention
+         - message.channels
+         - message.groups
+         - message.im
+         - message.mpim
+     interactivity:
+       is_enabled: true
+       request_url: https://factory.opencrvs.dev/api/agents/code-agent/channels/slack/webhook
+     org_deploy_enabled: false
+     socket_mode_enabled: false
+     token_rotation_enabled: false
+   ```
+
+   The bot scopes and events are the defaults of `@mastra/slack`. If Slack refuses `assistant_view`, remove it and the `assistant:write` scope.
+
+   Slack checks the request URL. Factory answers the check only when it runs with the Slack values, so Slack can show an error now. Continue. You check the URL again in step 7.
+
+2. Click **Install to Workspace**. If the workspace needs approval for apps, a Slack admin must approve the request.
+3. Make the channel for the questions, and add the app to it: type `/invite @Factory` in the channel. The app must be a member, or it does not see the replies in the thread.
+4. Put the app's values in the `factory-slack` secret. You find the bot token in **OAuth & Permissions** (**Bot User OAuth Token**, `xoxb-…`), and the other values in **Basic Information → App Credentials**. The command asks for each value and does not show it. If the secret does not exist, make it first with `kubectl -n factory create secret generic factory-slack`.
+
+   ```bash
+   for key in SLACK_BOT_TOKEN SLACK_SIGNING_SECRET SLACK_CLIENT_ID SLACK_CLIENT_SECRET; do
+     printf '%s: ' "$key"; IFS= read -rs value; echo
+     kubectl -n factory patch secret factory-slack --type merge -p "{\"stringData\":{\"$key\":\"$value\"}}"
+   done; unset value
+   ```
+
+5. In `factory.yaml`, set `SLACK_QUESTIONS_CHANNEL_ID` to the ID of the channel. Slack shows the ID at the bottom of the channel details. It starts with `C`.
+6. Install the chart again ([Set up](#set-up), step 5).
+7. In the Slack app settings, open **Event Subscriptions** and click **Retry** next to the request URL. Slack must show **Verified**.
+8. Ask each person who uses Factory to connect their Slack account (see above).
+
+To turn Slack off, set `SLACK_BOT_TOKEN` to an empty value and restart the deployment.
 
 ## Load and disk
 

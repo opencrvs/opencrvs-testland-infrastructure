@@ -76,6 +76,9 @@ env:
   # At start, the server deletes session folders that had no change for this
   # many days. 0 turns the cleanup off.
   FACTORY_SESSION_MAX_IDLE_DAYS: '7'
+  # The Slack channel where agents ask the team blocking questions (README.md,
+  # "Slack"). Use the channel ID, not the name. Empty: no questions in Slack.
+  SLACK_QUESTIONS_CHANNEL_ID: ''
 
 secrets:
   factory-secrets:
@@ -91,3 +94,11 @@ secrets:
     - GITHUB_APP_CLIENT_SECRET
     - GITHUB_APP_SLUG
     - GITHUB_APP_WEBHOOK_SECRET
+  # The Factory Slack app (README.md, "Slack"). The secret must exist with all
+  # four keys, or the pod does not start. An empty SLACK_BOT_TOKEN turns Slack
+  # off.
+  factory-slack:
+    - SLACK_BOT_TOKEN
+    - SLACK_SIGNING_SECRET
+    - SLACK_CLIENT_ID
+    - SLACK_CLIENT_SECRET
