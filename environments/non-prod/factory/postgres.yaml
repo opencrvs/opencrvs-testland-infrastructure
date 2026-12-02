@@ -30,6 +30,14 @@ image:
 node_selector:
   role: data3
 
+# The data3 node (non-prod-3) has the taint dedicated=data3:NoSchedule, so
+# only pods that tolerate it start there (README.md, "Node").
+tolerations:
+  - key: dedicated
+    operator: Equal
+    value: data3
+    effect: NoSchedule
+
 resources:
   requests:
     memory: '512Mi'

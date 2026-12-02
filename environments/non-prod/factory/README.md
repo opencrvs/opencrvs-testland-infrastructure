@@ -16,6 +16,29 @@ The deployment uses no Mastra platform services:
 
 Both charts are the generic `opencrvs-addon` chart from `opencrvs-core/charts/opencrvs-addon`. Both pods stay on the node with the label `role: data3`, because their data is in hostPath folders on that node: `/data/factory` and `/data/factory-postgres`.
 
+### Node
+
+The `data3` node is `non-prod-3`. It has the taint `dedicated=data3:NoSchedule`, so Kubernetes starts only pods that tolerate the taint on it. `factory.yaml` and `postgres.yaml` set this toleration. The chart reads `tolerations` from `opencrvs-addon` v2.2.0 published after [opencrvs/opencrvs-core#14581](https://github.com/opencrvs/opencrvs-core/pull/14581). An older chart ignores the value, and the pod cannot start on the node.
+
+The inventory does not set the taint. Ansible applies only the labels, so the taint was set by hand. If you set up the node again, set the taint again:
+
+```bash
+kubectl taint nodes non-prod-3 dedicated=data3:NoSchedule
+```
+
+### Install Postgres again only after you stop it
+
+The chart replaces a pod with a rolling update: it starts the new pod before it stops the old one. Both Postgres pods use the same data folder on the node, and two Postgres servers on one data folder can damage the database. So stop Postgres before you install `postgres.yaml` again. The install starts the new pod:
+
+```bash
+kubectl -n factory scale deployment postgres --replicas=0
+kubectl -n factory wait --for=delete pod -l app=postgres --timeout=120s
+helm upgrade --install postgres oci://ghcr.io/opencrvs/opencrvs-addon \
+  --version v2.2.0 -n factory -f postgres.yaml
+```
+
+Factory cannot reach its database while Postgres is stopped.
+
 ## Security
 
 The agents run in the same container as the server, as the same user. An agent can read the server's environment, which includes the database password and the GitHub App private key. So:
