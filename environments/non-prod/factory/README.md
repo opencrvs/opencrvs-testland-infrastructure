@@ -247,7 +247,7 @@ In `opencrvs/factory`, `src/mastra/index.ts` turns on Factory's Slack integratio
          - assistant:write
    settings:
      event_subscriptions:
-       request_url: https://factory.opencrvs.dev/api/agents/code-agent/channels/slack/webhook
+       request_url: https://factory.opencrvs.dev/api/agent-controllers/mastra-code/channels/slack/webhook
        bot_events:
          - app_mention
          - message.channels
@@ -256,7 +256,7 @@ In `opencrvs/factory`, `src/mastra/index.ts` turns on Factory's Slack integratio
          - message.mpim
      interactivity:
        is_enabled: true
-       request_url: https://factory.opencrvs.dev/api/agents/code-agent/channels/slack/webhook
+       request_url: https://factory.opencrvs.dev/api/agent-controllers/mastra-code/channels/slack/webhook
      org_deploy_enabled: false
      socket_mode_enabled: false
      token_rotation_enabled: false
