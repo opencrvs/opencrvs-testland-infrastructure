@@ -261,6 +261,26 @@ In `opencrvs/factory`, `src/mastra/index.ts` turns on Factory's Slack integratio
 
 To turn Slack off, set `SLACK_BOT_TOKEN` to an empty value and restart the deployment.
 
+## Pull request reviewer
+
+When the build agent opens a pull request, it asks a person to review it. The person is the last one who moved the card on the board or approved a run on it from the card. Usually this is the person who approved the plan and sent the card to Building. Factory does not record who approves a plan in the session chat, so that approval does not count.
+
+The agent calls the tool `request_review_from_approver` from `opencrvs/factory`. The tool finds the person in the card history, not from the agent. It then:
+
+1. adds a line such as `Reviewer: @octocat, who approved the plan in Factory.` to the pull request description. The mention notifies the person.
+2. requests a review from the person, as the Factory GitHub App. GitHub accepts this only for a person who has access to the repository.
+
+The tool must know the GitHub login of the person:
+
+- If the person signs in to Factory with GitHub, the tool gets the login from WorkOS.
+- For other people, add the WorkOS user ID and the GitHub login to `FACTORY_GITHUB_LOGINS` in `factory.yaml`, for example `user_01ABC=octocat,user_01DEF=hubot`. Use the user ID, not the email address, because this repository is public. The WorkOS dashboard shows the user ID of each user. When the tool does not know a login, the agent writes the user ID in its hand-off.
+
+The agent calls the tool only when the `factory-build` skill tells it to. The skill is in the Factory database, so add this text again after a database reset. In Factory, open **Skills**, then `factory-build`. In **Hand-off**, in the bullet **Open the change request**, after the sentence that ends the body with the session link, add:
+
+```text
+Then call `request_review_from_approver` with the change request URL. It mentions the person who approved the work in the description and requests their review. If it does not request the review, put its message in your hand-off.
+```
+
 ## Load and disk
 
 The agents share the node with other workloads, so `factory.yaml` limits them:
