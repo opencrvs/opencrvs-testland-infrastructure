@@ -79,6 +79,10 @@ env:
   # The Slack channel where agents ask the team blocking questions (README.md,
   # "Slack"). Use the channel ID, not the name. Empty: no questions in Slack.
   SLACK_QUESTIONS_CHANNEL_ID: ''
+  # GitHub logins of the people who do not sign in to Factory with GitHub
+  # (README.md, "Pull request reviewer"): <WorkOS user ID>=<GitHub login>,
+  # separated by commas. Use the user ID, not the email address.
+  FACTORY_GITHUB_LOGINS: ''
 
 secrets:
   factory-secrets:
