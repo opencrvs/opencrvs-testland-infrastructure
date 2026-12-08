@@ -85,6 +85,7 @@ Open the page that it prints and follow it. The script writes the secret to `~/f
 | Webhook URL             | `https://factory.opencrvs.dev/web/github/webhook`      |
 | Webhook secret          | Output of `openssl rand -hex 32`                       |
 | Repository permissions  | Contents, Issues, Pull requests: read and write. Metadata, Checks, Commit statuses, Actions: read-only. |
+| Organization permissions | Projects: read and write (see "Issue status")         |
 | Events                  | Issues, Issue comment, Pull request, Pull request review, Pull request review comment |
 | Where it can be installed | Only on this account                                 |
 
@@ -303,6 +304,22 @@ The agent calls the tool only when the `factory-build` skill tells it to. The sk
 ```text
 Then call `request_review_from_approver` with the change request URL. It mentions the person who approved the work in the description and requests their review. If it does not request the review, put its message in your hand-off.
 ```
+
+## Issue status
+
+Factory moves the issue of its own work forward on the "OpenCRVS Core" project:
+
+| Status            | When                                                                       |
+| ----------------- | -------------------------------------------------------------------------- |
+| In Development    | The card of the issue enters the Building phase                            |
+| In Code Review    | A Factory pull request that closes the issue opens, or is ready for review |
+| Ready for release | That pull request merges                                                   |
+
+A worker in the Factory server (`issue-status.ts` in `opencrvs/factory`) looks for these steps every two minutes. It reads the card history in Factory, and it searches GitHub for the pull requests of the Factory GitHub App. It does not change an issue for a pull request that a person opened. People update the status for their own pull requests.
+
+The worker acts on each step only once. If a person moves the status back, for example after QA, it stays there. The worker also moves an issue only forward: an issue that is already at a later status does not change. After a restart, the worker looks back 15 minutes. It does not see a step from before that.
+
+The worker uses the Factory GitHub App, which has read and write access to the projects of the organization. `FACTORY_ISSUE_PROJECT` in `factory.yaml` names the project, for example `opencrvs/4`. The number is in the URL of the project. Without it, Factory does not change the status of an issue. The status names and the stage id of the Building phase (`execute`) are in `src/mastra/index.ts` in `opencrvs/factory`.
 
 ## Load and disk
 
