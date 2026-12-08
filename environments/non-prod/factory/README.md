@@ -307,25 +307,19 @@ Then call `request_review_from_approver` with the change request URL. It mention
 
 ## Issue status
 
-The status of an issue on the "OpenCRVS Core" project moves with the work:
+Factory moves the issue of its own work forward on the "OpenCRVS Core" project:
 
-| Status            | When                                                               | What sets it                                                 |
-| ----------------- | ------------------------------------------------------------------ | ------------------------------------------------------------ |
-| In Development    | The build agent starts the work on the card of the issue           | The tool `mark_issue_in_development` from `opencrvs/factory` |
-| In Code Review    | A pull request that closes the issue opens, or is ready for review | The workflow `issue-status.yml` in `opencrvs-core`           |
-| Ready for release | That pull request merges                                           | The same workflow                                            |
+| Status            | When                                                                       |
+| ----------------- | -------------------------------------------------------------------------- |
+| In Development    | The card of the issue enters the Building phase                            |
+| In Code Review    | A Factory pull request that closes the issue opens, or is ready for review |
+| Ready for release | That pull request merges                                                   |
 
-The tool and the workflow move an issue only forward. An issue that is already at a later status, such as "Ready for QA", stays there. People set the other statuses.
+A worker in the Factory server (`issue-status.ts` in `opencrvs/factory`) looks for these steps every two minutes. It reads the card history in Factory, and it searches GitHub for the pull requests of the Factory GitHub App. It does not change an issue for a pull request that a person opened. People update the status for their own pull requests.
 
-The tool uses the Factory GitHub App, which has read and write access to the projects of the organization. `FACTORY_ISSUE_PROJECT` in `factory.yaml` names the project, for example `opencrvs/4`. The number is in the URL of the project. Without it, the agent does not get the tool. The tool sets the status "In Development". To use another status, set `FACTORY_ISSUE_BUILD_STATUS`.
+The worker acts on each step only once. If a person moves the status back, for example after QA, it stays there. The worker also moves an issue only forward: an issue that is already at a later status does not change. After a restart, the worker looks back 15 minutes. It does not see a step from before that.
 
-The agent calls the tool only when the `factory-build` skill tells it to. The skill is in the Factory database, so add this text again after a database reset. On the Work board, click **Configure board**, open the **Building** phase, and click **Edit** next to the `factory-build` skill. Before the first step of the build, add:
-
-```text
-First call `mark_issue_in_development`. It sets the status of the issue of the card to "In Development" on the project board. If it does not change the status, continue the work.
-```
-
-The workflow needs the secret `PROJECT_STATUS_TOKEN` in `opencrvs-core`. The comments in `issue-status.yml` tell what access the token needs. Without the secret, the workflow changes nothing.
+The worker uses the Factory GitHub App, which has read and write access to the projects of the organization. `FACTORY_ISSUE_PROJECT` in `factory.yaml` names the project, for example `opencrvs/4`. The number is in the URL of the project. Without it, Factory does not change the status of an issue. The status names and the stage id of the Building phase (`execute`) are in `src/mastra/index.ts` in `opencrvs/factory`.
 
 ## Load and disk
 
