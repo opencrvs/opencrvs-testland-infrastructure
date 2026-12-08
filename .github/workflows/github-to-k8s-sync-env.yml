@@ -326,18 +326,21 @@ jobs:
       # The secret is created from the keys that the backup server presents now, only when it does not
       # exist. It is never changed after that, so a different key fails the workflow instead of
       # replacing the pinned one.
+      - run: |
+          echo "ℹ️  BACKUP_HOST=${{ vars.BACKUP_HOST }}"
+          echo "ℹ️  RESTORE_HOST=${{ vars.RESTORE_HOST }}"
+          echo " >>> RESTORE_HOST=${{ needs.get-restore-host.outputs.host }}"
       - name: Pin SSH host keys of the backup server
         if: inputs.namespace_template == 'opencrvs-deps' && (vars.BACKUP_HOST != '' || vars.RESTORE_HOST != '')
         env:
           NAMESPACE: opencrvs-deps-${{ inputs.environment }}
           KEYS_SECRET: backup-server-host-keys
-          # The hosts that deploy-dependencies.yml passes to the chart as backup.host and restore.host
           BACKUP_HOST: ${{ vars.BACKUP_HOST }}
           RESTORE_HOST: ${{ vars.RESTORE_HOST }}
         run: |
           set -euo pipefail
           trap 'rm -rf "$work"' EXIT
-          
+
           hosts=$(printf '%s\n' "$BACKUP_HOST" "$RESTORE_HOST" | sort -u | sed '/^$/d')
           work=$(mktemp -d)
 
