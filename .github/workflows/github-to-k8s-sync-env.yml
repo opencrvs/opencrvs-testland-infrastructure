@@ -381,18 +381,22 @@ jobs:
             fi
           done
           if [ "$status" -ne 0 ]; then
-            echo
-            echo "The pinned keys are never replaced or extended automatically. A different key means that the backup server"
-            echo "was reinstalled or replaced, or that the host now leads to another machine. A host that is pinned for the first"
-            echo "time (for example a new RESTORE_HOST) has no key in the secret yet. What to do:"
-            echo "  1. Find out why. Do not continue until you know."
-            echo "  2. On the backup server, read its fingerprint with: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub"
-            echo "     It must be the same as the fingerprint listed above as presented now."
-            echo "  3. If it is, delete the pinned keys and run this workflow again, it pins the keys that the servers present now:"
-            echo "       kubectl -n $NAMESPACE delete secret $KEYS_SECRET"
-            echo "     Postgres with differential backup reads the keys when it starts, restart it after the next deployment:"
-            echo "       kubectl -n $NAMESPACE rollout restart statefulset postgres"
-            echo "  4. If it is not, leave the secret as it is. Backups and restores keep refusing the server for as long as the key differs."
+            echo "
+            The pinned keys are never replaced or extended automatically. A different key means that the backup server
+            was reinstalled or replaced, or that the host now leads to another machine. A host that is pinned for the first
+            time (for example a new RESTORE_HOST) has no key in the secret yet. What to do:
+              1. Find out why. Do not continue until you know.
+              2. Log in to the backup server and read its own ED25519 fingerprint with:
+                   ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+                 Compare it with the ED25519 fingerprint listed above under 'Presented by'.
+              3. If they are the same, the host is your backup server and its key changed. Delete the pinned keys and run this
+                 workflow again, it pins the keys that the hosts present now:
+                   kubectl -n $NAMESPACE delete secret $KEYS_SECRET
+                 Postgres with differential backup reads the keys when it starts, restart it after the next deployment:
+                   kubectl -n $NAMESPACE rollout restart statefulset postgres
+              4. If they are different, the host that answered is not your backup server. Do not delete the secret.
+                 Backup and restore jobs refuse to connect to that host, so no backup data is sent to it. Check BACKUP_HOST,
+                 RESTORE_HOST and the network path between the cluster and the backup server."
             exit 1
           fi
 
