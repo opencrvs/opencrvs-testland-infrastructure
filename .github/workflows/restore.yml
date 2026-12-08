@@ -127,7 +127,7 @@ jobs:
       fail-fast: true
       matrix:
         job-name:
-          - minio-restore
+          - rustfs-restore
           - postgres-restore
     steps:
         - name: Download helm release values file into /tmp/opencrvs-deps-${{ inputs.environment }}.json

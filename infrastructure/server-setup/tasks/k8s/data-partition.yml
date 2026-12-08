@@ -68,8 +68,21 @@
     - encryptedFileSystemPreCheck.stat.exists
     - free_disk_size_gb | int < required_free_disk_size_gb | int
 
+- name: "Install cryptfs scripts"
+  ansible.builtin.copy:
+    src: "./files/cryptfs/"
+    dest: "/opt/opencrvs/scripts/cryptfs/"
+    owner: "{{ ansible_user }}"
+    group: application
+    mode: "0755"
+    directory_mode: "0755"
+  when: disk_encryption_key is defined
+
 - name: "Bootstrap encrypted data folder"
-  script: ./files/cryptfs/bootstrap.sh -s {{ encrypted_disk_size }} -p {{ disk_encryption_key }} -f {{ data_file_path }}
+  shell: /opt/opencrvs/scripts/cryptfs/bootstrap.sh -s {{ encrypted_disk_size }} -f {{ data_file_path }} --passphrase-stdin
+  args:
+    stdin: "{{ disk_encryption_key }}"
+  no_log: true
   when:
     - disk_encryption_key is defined
     - not encryptedFileSystemPreCheck.stat.exists
@@ -95,7 +108,10 @@
   when: disk_encryption_key is defined
 
 - name: "Mount encrypted data folder"
-  script: ../cryptfs/mount.sh -p {{ disk_encryption_key }} -f {{ data_file_path }}
+  shell: /opt/opencrvs/scripts/cryptfs/mount.sh -f {{ data_file_path }} --passphrase-stdin
+  args:
+    stdin: "{{ disk_encryption_key }}"
+  no_log: true
   when:
     - disk_encryption_key is defined
     - encryptedFileSystemPostCheck.stat.exists
@@ -108,57 +124,6 @@
     state: directory
     group: 65532
     owner: 65532
-- name: Check elasticsearch data directory
-  stat:
-    path: /data/elasticsearch
-  register: elasticsearch_data
-
-- name: "Create elasticsearch data directory"
-  file:
-    path: /data/elasticsearch
-    state: directory
-    group: 1000
-    owner: 1000
-    mode: g+rwx
-  when: not elasticsearch_data.stat.exists
-
-- name: "Delete metabase data directory if exists"
-  file:
-    path: /data/metabase
-    state: absent
-
-- name: "Delete metabase backup directory if exists"
-  file:
-    path: /data/backups/metabase
-    state: absent
-
-- name: Check minio data directory
-  stat:
-    path: /data/minio
-  register: minio_data
-
-- name: "Create minio data directory"
-  file:
-    path: /data/minio
-    state: directory
-    group: 1000
-    owner: 1000
-    mode: ugo+rwx
-  when: not minio_data.stat.exists
-
-- name: Check minio data backup directory
-  stat:
-    path: /data/backups/minio
-  register: minio_data_backup
-
-- name: "Create minio backup directory"
-  file:
-    path: /data/backups/minio
-    state: directory
-    group: 1000
-    owner: 1000
-    mode: ugo+rwx
-  when: not minio_data_backup.stat.exists
 
 - name: Check vsexport data directory
   stat:

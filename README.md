@@ -16,7 +16,6 @@ This document provides guidance on running OpenCRVS on server environments using
 
 - **[infrastructure](infrastructure): Infrastructure-as-code scripts (ansible) and resources for provisioning and managing foundational services (such as databases, networks, or storage).**
 - [environments](environments): Template folder to store helm values configurations for different environments (e.g., development, staging, production).
-- [examples](examples): Pre-defined values for Helm charts and additional documentation or deployment scenarios for OpenCRVS.
 - [scripts](scripts): Utility scripts for OpenCRVS bootstrap and some one time maintenance tasks.
 
 > [!NOTE]
