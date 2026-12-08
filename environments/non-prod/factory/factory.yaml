@@ -98,6 +98,10 @@ env:
     user_01M8P76GWD2D62S0GR5FHYB5AM=jamil314,
     user_01M8DZEWSESHM4C6AMRHY2EQR4=Zangetsu101,
     user_01M8BS4NZXT1PPFKB9CFPXQ86J=adskyiproger
+  # The GitHub project where the build agent sets the issue of the card to "In
+  # Development" when it starts the work (README.md, "Issue status"):
+  # <organization>/<project number>. Empty: the agent does not set a status.
+  FACTORY_ISSUE_PROJECT: opencrvs/4
 
 secrets:
   factory-secrets:

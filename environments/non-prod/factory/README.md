@@ -85,6 +85,7 @@ Open the page that it prints and follow it. The script writes the secret to `~/f
 | Webhook URL             | `https://factory.opencrvs.dev/web/github/webhook`      |
 | Webhook secret          | Output of `openssl rand -hex 32`                       |
 | Repository permissions  | Contents, Issues, Pull requests: read and write. Metadata, Checks, Commit statuses, Actions: read-only. |
+| Organization permissions | Projects: read and write (see "Issue status")         |
 | Events                  | Issues, Issue comment, Pull request, Pull request review, Pull request review comment |
 | Where it can be installed | Only on this account                                 |
 
@@ -303,6 +304,28 @@ The agent calls the tool only when the `factory-build` skill tells it to. The sk
 ```text
 Then call `request_review_from_approver` with the change request URL. It mentions the person who approved the work in the description and requests their review. If it does not request the review, put its message in your hand-off.
 ```
+
+## Issue status
+
+The status of an issue on the "OpenCRVS Core" project moves with the work:
+
+| Status            | When                                                               | What sets it                                                 |
+| ----------------- | ------------------------------------------------------------------ | ------------------------------------------------------------ |
+| In Development    | The build agent starts the work on the card of the issue           | The tool `mark_issue_in_development` from `opencrvs/factory` |
+| In Code Review    | A pull request that closes the issue opens, or is ready for review | The workflow `issue-status.yml` in `opencrvs-core`           |
+| Ready for release | That pull request merges                                           | The same workflow                                            |
+
+The tool and the workflow move an issue only forward. An issue that is already at a later status, such as "Ready for QA", stays there. People set the other statuses.
+
+The tool uses the Factory GitHub App, which has read and write access to the projects of the organization. `FACTORY_ISSUE_PROJECT` in `factory.yaml` names the project, for example `opencrvs/4`. The number is in the URL of the project. Without it, the agent does not get the tool. The tool sets the status "In Development". To use another status, set `FACTORY_ISSUE_BUILD_STATUS`.
+
+The agent calls the tool only when the `factory-build` skill tells it to. The skill is in the Factory database, so add this text again after a database reset. On the Work board, click **Configure board**, open the **Building** phase, and click **Edit** next to the `factory-build` skill. Before the first step of the build, add:
+
+```text
+First call `mark_issue_in_development`. It sets the status of the issue of the card to "In Development" on the project board. If it does not change the status, continue the work.
+```
+
+The workflow needs the secret `PROJECT_STATUS_TOKEN` in `opencrvs-core`. The comments in `issue-status.yml` tell what access the token needs. Without the secret, the workflow changes nothing.
 
 ## Load and disk
 
