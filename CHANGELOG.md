@@ -4,7 +4,7 @@
 
 ### Improvements
 
-- Sync GitHub env to Kubernetes (the first step of Deploy Dependencies) now saves the SSH host keys of the backup server in the secret `backup-server-host-keys` of the `opencrvs-deps-<environment>` namespace, for `BACKUP_HOST` and `RESTORE_HOST`. The backup and restore jobs of the dependencies chart connect only to a backup server that presents one of these keys (`backup.backup_server_keys_secret`, needs the chart of the same release). The secret is created once and never changed. When a backup server presents another host key later, for example after it was reinstalled, the workflow fails before it deploys anything, lists the fingerprints and says how to continue. To pin a host that was added later, or to accept a new key, delete the secret and run the workflow again
+- Added SSH host key validation for the backup server
 
 ### New features
 
