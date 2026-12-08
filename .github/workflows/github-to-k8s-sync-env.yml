@@ -321,6 +321,116 @@ jobs:
             echo "ℹ️  Container registry credentials not provided, skipping Docker Registry Secret creation"
           fi
 
+      # The backup and restore jobs connect only to a backup server that presents one of the SSH host
+      # keys in this secret (chart values `backup.backup_server_keys_secret`, default name below).
+      # The secret is created from the keys that the backup server presents now, only when it does not
+      # exist. It is never changed after that, so a different key fails the workflow instead of
+      # replacing the pinned one.
+      - name: Pin SSH host keys of the backup server
+        if: inputs.namespace_template == 'opencrvs-deps'
+        env:
+          NAMESPACE: opencrvs-deps-${{ inputs.environment }}
+          KEYS_SECRET: backup-server-host-keys
+          # The hosts that deploy-dependencies.yml passes to the chart as backup.host and restore.host
+          BACKUP_HOST: ${{ vars.BACKUP_HOST }}
+          RESTORE_HOST: ${{ vars.RESTORE_HOST }}
+        run: |
+          set -euo pipefail
+
+          hosts=$(printf '%s\n' "$BACKUP_HOST" "$RESTORE_HOST" | awk 'NF && !seen[$0]++')
+          if [ -z "$hosts" ]; then
+            echo "ℹ️  BACKUP_HOST and RESTORE_HOST are not set, no backup server host keys to pin"
+            exit 0
+          fi
+          command -v ssh-keyscan >/dev/null || { echo "::error::ssh-keyscan is not installed on this runner"; exit 1; }
+
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+
+          # What every backup server presents now
+          for host in $hosts; do
+            if ! [[ "$host" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]]; then
+              echo "::error title=Backup server host keys::'$host' is not a valid host name or IP address of the backup server"
+              exit 1
+            fi
+            # ssh-keyscan exits with 0 when it finds nothing, so check its output
+            ssh-keyscan -T 10 -t rsa,ecdsa,ed25519 "$host" 2>/dev/null | grep -v '^#' > "$work/offered.$host" || true
+            if [ ! -s "$work/offered.$host" ]; then
+              echo "::error title=Backup server host keys::Could not read the SSH host keys of $host (port 22). Check that the backup server is running and reachable from this runner."
+              exit 1
+            fi
+          done
+
+          if [ -z "$(kubectl get secret "$KEYS_SECRET" -n "$NAMESPACE" --ignore-not-found -o name)" ]; then
+            for host in $hosts; do cat "$work/offered.$host"; done > "$work/known_hosts"
+            kubectl get namespace "$NAMESPACE" >/dev/null 2>&1 || kubectl create namespace "$NAMESPACE"
+            kubectl create secret generic "$KEYS_SECRET" -n "$NAMESPACE" --from-file=known_hosts="$work/known_hosts"
+            echo "✅ Secret $NAMESPACE/$KEYS_SECRET created with the SSH host keys that the backup server presents now:"
+            ssh-keygen -lf "$work/known_hosts"
+            echo
+            echo "ℹ️  These keys were read over the network, nothing has proven yet that they belong to the backup server."
+            echo "ℹ️  On the backup server, compare them with: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub"
+            exit 0
+          fi
+
+          # The secret exists: it must not change, only check what the backup server presents
+          kubectl get secret "$KEYS_SECRET" -n "$NAMESPACE" -o jsonpath='{.data.known_hosts}' | base64 -d > "$work/pinned"
+          # Per host: a key type that the server offers with another key than the pinned one, or no
+          # key type in common at all, is a change
+          check_host() {
+            awk '
+              NR == FNR { pinned[$2] = $3; next }
+              { offered[$2] = $3 }
+              END {
+                for (type in offered) {
+                  if (!(type in pinned)) continue
+                  if (pinned[type] == offered[type]) common++
+                  else changed = changed " " type
+                }
+                if (changed != "") print "changed key type(s):" changed
+                else if (!common) print "no key type in common"
+              }' <(awk -v h="$1" '$1 == h' "$work/pinned") "$work/offered.$1"
+          }
+
+          status=0
+          for host in $hosts; do
+            awk -v h="$host" '$1 == h' "$work/pinned" > "$work/pinned.$host"
+            if [ ! -s "$work/pinned.$host" ]; then
+              echo "::error title=Backup server host keys::No SSH host key of $host is pinned in secret $NAMESPACE/$KEYS_SECRET"
+              pinned_hosts=$(awk '{ print $1 }' "$work/pinned" | sort -u | paste -sd' ' -)
+              echo "The secret has keys of: ${pinned_hosts:-no host}"
+              echo "A pinned secret is never extended automatically. To pin $host, delete the secret and run this workflow again."
+              echo "Delete only after you checked the fingerprints that $host presents (listed below) on the backup server itself:"
+              ssh-keygen -lf "$work/offered.$host" || true
+              echo "  kubectl -n $NAMESPACE delete secret $KEYS_SECRET"
+              status=1
+              continue
+            fi
+            difference=$(check_host "$host")
+            if [ -n "$difference" ]; then
+              echo "::error title=SSH host key of the backup server changed::The SSH host key of $host is not the key that is pinned in secret $NAMESPACE/$KEYS_SECRET ($difference). Nothing was deployed, see the log of this step."
+              echo "Pinned in secret $NAMESPACE/$KEYS_SECRET:"
+              ssh-keygen -lf "$work/pinned.$host" || true
+              echo "Presented by $host now:"
+              ssh-keygen -lf "$work/offered.$host" || true
+              echo
+              echo "The pinned key is never replaced automatically. A different key means that the backup server was"
+              echo "reinstalled or replaced, or that $host now leads to another machine. What to do:"
+              echo "  1. Find out why the key changed. Do not continue until you know."
+              echo "  2. On the backup server, read its fingerprint with: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub"
+              echo "     It must be the same as the fingerprint listed above as presented now."
+              echo "  3. If it is, delete the pinned keys and run this workflow again, it pins the keys that the server presents now:"
+              echo "       kubectl -n $NAMESPACE delete secret $KEYS_SECRET"
+              echo "     Postgres with differential backup reads the keys when it starts, restart it after the next deployment:"
+              echo "       kubectl -n $NAMESPACE rollout restart statefulset postgres"
+              echo "  4. If it is not, leave the secret as it is. Backups and restores keep refusing the server for as long as the key differs."
+              status=1
+              continue
+            fi
+            echo "✅ SSH host keys of $host match the keys pinned in $NAMESPACE/$KEYS_SECRET"
+          done
+          exit $status
+
       - name: Apply secrets to Kubernetes
         run: |
           echo "✅ Generated manifests:"

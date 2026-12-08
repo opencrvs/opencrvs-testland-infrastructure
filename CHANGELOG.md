@@ -2,6 +2,10 @@
 
 ## 2.2.0 Release Candidate
 
+### Improvements
+
+- Sync GitHub env to Kubernetes (the first step of Deploy Dependencies) now saves the SSH host keys of the backup server in the secret `backup-server-host-keys` of the `opencrvs-deps-<environment>` namespace, for `BACKUP_HOST` and `RESTORE_HOST`. The backup and restore jobs of the dependencies chart connect only to a backup server that presents one of these keys (`backup.backup_server_keys_secret`, needs the chart of the same release). The secret is created once and never changed. When a backup server presents another host key later, for example after it was reinstalled, the workflow fails before it deploys anything, lists the fingerprints and says how to continue. To pin a host that was added later, or to accept a new key, delete the secret and run the workflow again
+
 ### New features
 
 - Container registry other than Docker Hub. The `DOCKERHUB_ACCOUNT`, `DOCKERHUB_REPO`, `DOCKER_USERNAME` and `DOCKER_TOKEN` secrets are renamed to `REGISTRY_ORGANISATION`, `REGISTRY_REPOSITORY`, `REGISTRY_USERNAME` and `REGISTRY_TOKEN`, the new variable `REGISTRY_HOST` (default `docker.io`) sets the registry, and the pull secret is now `registry-credentials`. The secrets migration workflow copies the secrets, and `dockerhub-credentials` is still created next to the new pull secret [#14209](https://github.com/opencrvs/opencrvs-core/issues/14209)
