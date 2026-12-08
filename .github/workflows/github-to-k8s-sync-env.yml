@@ -327,7 +327,7 @@ jobs:
       # exist. It is never changed after that, so a different key fails the workflow instead of
       # replacing the pinned one.
       - name: Pin SSH host keys of the backup server
-        if: inputs.namespace_template == 'opencrvs-deps'
+        if: inputs.namespace_template == 'opencrvs-deps' && (vars.BACKUP_HOST != '' || vars.RESTORE_HOST != '')
         env:
           NAMESPACE: opencrvs-deps-${{ inputs.environment }}
           KEYS_SECRET: backup-server-host-keys
@@ -336,15 +336,10 @@ jobs:
           RESTORE_HOST: ${{ vars.RESTORE_HOST }}
         run: |
           set -euo pipefail
-
-          hosts=$(printf '%s\n' "$BACKUP_HOST" "$RESTORE_HOST" | sort -u | sed '/^$/d')
-          if [ -z "$hosts" ]; then
-            echo "ℹ️  BACKUP_HOST and RESTORE_HOST are not set, no backup server host keys to pin"
-            exit 0
-          fi
-
-          work=$(mktemp -d)
           trap 'rm -rf "$work"' EXIT
+          
+          hosts=$(printf '%s\n' "$BACKUP_HOST" "$RESTORE_HOST" | sort -u | sed '/^$/d')
+          work=$(mktemp -d)
 
           # What every backup server presents now
           for host in $hosts; do
