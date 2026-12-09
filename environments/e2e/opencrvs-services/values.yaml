@@ -49,6 +49,12 @@ events:
   env:
     TWO_FA_ENABLED: false
 
+# The chart makes the Secret of each integration. To change this list, run
+# `environment init` again: a list in values.override.yaml replaces this one.
+integrations:
+  - name: MOSIP
+    secretName: mosip-integration-client
+
 dashboards:
   use_default_credentials: true
   enabled: true
