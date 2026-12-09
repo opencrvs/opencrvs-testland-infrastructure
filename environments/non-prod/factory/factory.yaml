@@ -102,6 +102,11 @@ env:
   # (README.md, "Issue status"): <organization>/<project number>. Empty:
   # Factory does not change the status of an issue.
   FACTORY_ISSUE_PROJECT: opencrvs/4
+  # MCP clients such as Claude sign in to the Factory MCP server at this
+  # WorkOS AuthKit domain (README.md, "MCP clients"). It must be the domain of
+  # the WorkOS environment that the WORKOS_* secrets come from. It is not a
+  # secret. Empty: Factory does not serve the MCP endpoint.
+  MASTRA_FACTORY_MCP_AUTHORIZATION_SERVER: https://spirited-invention-88-staging.authkit.app
 
 secrets:
   factory-secrets:
