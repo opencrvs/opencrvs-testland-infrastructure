@@ -321,6 +321,27 @@ The worker acts on each step only once. If a person moves the status back, for e
 
 The worker uses the Factory GitHub App, which has read and write access to the projects of the organization. `FACTORY_ISSUE_PROJECT` in `factory.yaml` names the project, for example `opencrvs/4`. The number is in the URL of the project. Without it, Factory does not change the status of an issue. The status names and the stage id of the Building phase (`execute`) are in `src/mastra/index.ts` in `opencrvs/factory`.
 
+## MCP clients
+
+Factory has an MCP server. With it, Claude, Claude Code, ChatGPT and other MCP clients can read and change cards, start sessions and answer approvals. Each person signs in with their own WorkOS user and gets the same rights as in the web UI. So the person must be a member of the WorkOS organization.
+
+The endpoint is `https://factory.opencrvs.dev/mcp`. Before Factory 0.32.0, the endpoint was `/web/factory/projects/<project id>/mcp`. A client that has the old URL must be connected again with the new URL.
+
+To turn it on:
+
+1. In the WorkOS dashboard, use the environment that the `WORKOS_*` secrets come from. Open **Connect → Configuration**:
+   - Turn on **Client ID Metadata Document** and **Dynamic Client Registration**. An MCP client uses one of them to register itself.
+   - Add the endpoint URL as a **Resource Indicator**. WorkOS refuses a sign-in for a resource that is not in this list.
+2. In `factory.yaml`, set `MASTRA_FACTORY_MCP_AUTHORIZATION_SERVER` to the AuthKit domain of that environment. The AuthKit domain is the host of the WorkOS sign-in page, for example `https://spirited-invention-88-staging.authkit.app`. Without it, Factory does not serve the endpoint.
+3. Install the chart again ([Set up](#set-up), step 5). The restart stops the agent sessions that run at that time.
+
+To connect a client:
+
+- **claude.ai and the Claude apps:** open **Settings → Connectors → Add custom connector** and paste the endpoint URL. Then sign in.
+- **Claude Code:** run `claude mcp add --transport http factory https://factory.opencrvs.dev/mcp`, and then sign in from `/mcp`.
+
+Factory accepts only an access token that has the endpoint URL as its audience (`aud`). For each request, Factory also asks WorkOS if the user is still a member of the organization. So a person that you remove from the organization loses access at once.
+
 ## Load and disk
 
 The agents share the node with other workloads, so `factory.yaml` limits them:
