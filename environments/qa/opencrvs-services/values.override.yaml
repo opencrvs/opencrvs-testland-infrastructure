@@ -19,9 +19,13 @@ countryconfig:
   secrets:
     reference-data-db-secret:
       - REFERENCE_DATA_DATABASE_URL
-    mosip-integration-secret:
-      - OPENCRVS_MOSIP_CLIENT_ID:MOSIP_INTEGRATION_CLIENT_ID
-      - OPENCRVS_MOSIP_CLIENT_SECRET:MOSIP_INTEGRATION_CLIENT_SECRET
+
+# The integrations that testland declares in GET /config/integrations, other
+# than country config. The chart makes the Secret of each one, gives
+# countryconfig its client id, and gives events the hash of its secret.
+integrations:
+  - name: MOSIP
+    secretName: mosip-integration-client
 
 gateway:
   env:
