@@ -49,6 +49,10 @@ events:
   env:
     TWO_FA_ENABLED: false
 
+integrations:
+  - name: MOSIP
+    secretName: mosip-integration-client
+
 dashboards:
   use_default_credentials: true
   enabled: true

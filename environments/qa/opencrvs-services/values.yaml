@@ -67,6 +67,10 @@ events:
   env:
     TWO_FA_ENABLED: false
 
+integrations:
+  - name: MOSIP
+    secretName: mosip-integration-client
+
 countryconfig:
   secrets:
     smtp-config:
