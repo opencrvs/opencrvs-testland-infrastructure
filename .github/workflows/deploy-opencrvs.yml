@@ -22,7 +22,7 @@ on:
       core-image-tag:
         description: "Tag of the core image (also tags the testland/countryconfig image)"
         required: true
-        default: "v2.1.2"
+        default: "v2.1.5"
       countryconfig-image-tag:
         description: "migration-* only: countryconfig image tag or commit sha. Empty follows the core tag."
         required: false
@@ -52,7 +52,7 @@ on:
 
 env:
   # Assuming chart version matches core image tag
-  OPENCRVS_CHART_VERSION: "v2.1.2"
+  OPENCRVS_CHART_VERSION: "v2.1.5"
 jobs:
   approve:
     environment: ${{ inputs.environment }}
