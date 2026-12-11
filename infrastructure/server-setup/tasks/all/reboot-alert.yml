@@ -1,0 +1,32 @@
+# Installs a cron job that writes a line to /var/log/syslog while the node needs a restart.
+# Ubuntu creates /var/run/reboot-required in that case. A pod cannot see the file, but Filebeat
+# of the OpenCRVS dependencies chart already sends /var/log/syslog to Elasticsearch, and the
+# Kibana rule "Reboot required" of that chart reads the line.
+
+- name: Install rsyslog and cron
+  apt:
+    name:
+      - rsyslog
+      - cron
+    state: present
+
+- name: Install opencrvs-reboot-required.sh
+  copy:
+    src: ./files/opencrvs-reboot-required.sh
+    dest: /usr/local/bin/opencrvs-reboot-required.sh
+    owner: root
+    group: root
+    mode: '0755'
+
+# The job runs at 08:00 on Monday to Friday, in the time zone of the node:
+# The alert reaches the administrator at the start of a working day, so there
+# is at least one working day to plan the restart.
+- name: Set up the cron job of opencrvs-reboot-required
+  cron:
+    name: opencrvs-reboot-required
+    cron_file: opencrvs-reboot-required
+    user: nobody
+    minute: '0'
+    hour: '8'
+    weekday: '1-5'
+    job: /usr/local/bin/opencrvs-reboot-required.sh

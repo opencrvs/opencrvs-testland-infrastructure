@@ -49,3 +49,5 @@
     owner: root
     group: root
     mode: '0644'
+- name: Alert when a node needs a restart
+  include_tasks: tasks/k8s/reboot-alert.yml

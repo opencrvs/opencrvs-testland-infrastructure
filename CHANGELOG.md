@@ -2,6 +2,10 @@
 
 ## 2.1.5
 
+### Improvements
+
+- Add an alert when a server needs a restart
+
 ## 2.1.4
 
 ### Bug fixes
