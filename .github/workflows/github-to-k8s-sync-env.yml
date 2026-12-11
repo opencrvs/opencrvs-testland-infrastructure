@@ -324,6 +324,79 @@ jobs:
           else
             echo "ℹ️  Container registry credentials not provided, skipping Docker Registry Secret creation"
           fi
+      - name: Pin SSH host keys of the backup server
+        if: inputs.namespace_template == 'opencrvs-deps'
+        env:
+          NAMESPACE: opencrvs-deps-${{ inputs.environment }}
+          KEYS_SECRET: backup-server-known-hosts
+          BACKUP_HOST: ${{ vars.BACKUP_HOST }}
+          RESTORE_HOST: ${{ vars.RESTORE_HOST }}
+          VALUES_FILE: environments/${{ inputs.environment }}/dependencies/values.yaml
+          OVERRIDE_FILE: environments/${{ inputs.environment }}/dependencies/values.override.yaml
+        run: |
+          set -euo pipefail
+          trap 'rm -rf "$work"' EXIT
+          work=$(mktemp -d)
+
+          # Same precedence as in the deployment: values.override.yaml, when it exists, wins over values.yaml
+          values="$VALUES_FILE"; [ -f "$OVERRIDE_FILE" ] && values="$values $OVERRIDE_FILE"
+          yq eval-all '. as $i ireduce ({}; . * $i)' $values > "$work/values.yaml"
+          [ "$(yq '.backup.enabled or .restore.enabled' "$work/values.yaml")" = "false" ] && { echo "ℹ️  Backup and restore are disabled in $values, no backup server host keys to pin"; exit 0; }
+
+          hosts=$({ printf '%s\n' "$BACKUP_HOST" "$RESTORE_HOST"; yq '.backup.host // "", .restore.host // ""' "$work/values.yaml"; } | sort -u | sed '/^$/d')
+          [ -n "$hosts" ] || { echo "ℹ️  No backup server host is set (BACKUP_HOST, RESTORE_HOST, backup.host, restore.host), no host keys to pin"; exit 0; }
+
+          for host in $hosts; do
+            ssh-keyscan -T 10 -t rsa,ecdsa,ed25519 "$host" 2>/dev/null > "$work/offered.$host" || true
+            if [ ! -s "$work/offered.$host" ]; then
+              echo "::error title=Backup server host keys::Could not read the SSH host keys of $host (port 22). Check that the backup server is running and reachable from this runner."
+              exit 1
+            fi
+          done
+
+          if [ -z "$(kubectl get secret "$KEYS_SECRET" -n "$NAMESPACE" --ignore-not-found -o name)" ]; then
+            cat "$work"/offered.* > "$work/known_hosts"
+            kubectl get namespace "$NAMESPACE" >/dev/null 2>&1 || kubectl create namespace "$NAMESPACE"
+            kubectl create secret generic "$KEYS_SECRET" -n "$NAMESPACE" --from-file=known_hosts="$work/known_hosts"
+            echo "✅ Secret $NAMESPACE/$KEYS_SECRET created with the SSH host keys that the backup server presents now:"
+            ssh-keygen -lf "$work/known_hosts"
+            echo "ℹ️  Compare them with the fingerprints on the backup server: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub"
+            exit 0
+          fi
+
+          kubectl get secret "$KEYS_SECRET" -n "$NAMESPACE" -o jsonpath='{.data.known_hosts}' | base64 -d > "$work/pinned"
+          status=0
+          for host in $hosts; do
+            if grep -qvxFf "$work/pinned" "$work/offered.$host"; then
+              echo "::error title=SSH host key of the backup server::$host presents a host key that is not pinned in secret $NAMESPACE/$KEYS_SECRET. Nothing was deployed, see the log of this step."
+              echo "Pinned in secret $NAMESPACE/$KEYS_SECRET:"
+              ssh-keygen -lf "$work/pinned" || true
+              echo "Presented by $host now:"
+              ssh-keygen -lf "$work/offered.$host"
+              status=1
+            else
+              echo "✅ SSH host keys of $host match the keys pinned in $NAMESPACE/$KEYS_SECRET"
+            fi
+          done
+          if [ "$status" -ne 0 ]; then
+            echo "
+            The pinned keys are never replaced or extended automatically. A different key means that the backup server
+            was reinstalled or replaced, or that the host now leads to another machine. A host that is pinned for the first
+            time (for example a new RESTORE_HOST) has no key in the secret yet. What to do:
+              1. Find out why. Do not continue until you know.
+              2. Log in to the backup server and read its own ED25519 fingerprint with:
+                   ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+                 Compare it with the ED25519 fingerprint listed above under 'Presented by'.
+              3. If they are the same, the host is your backup server and its key changed. Delete the pinned keys and run this
+                 workflow again, it pins the keys that the hosts present now:
+                   kubectl -n $NAMESPACE delete secret $KEYS_SECRET
+                 Postgres with differential backup reads the keys when it starts, restart it after the next deployment:
+                   kubectl -n $NAMESPACE rollout restart statefulset postgres
+              4. If they are different, the host that answered is not your backup server. Do not delete the secret.
+                 Backup and restore jobs refuse to connect to that host, so no backup data is sent to it. Check BACKUP_HOST,
+                 RESTORE_HOST and the network path between the cluster and the backup server."
+            exit 1
+          fi
 
       - name: Apply secrets to Kubernetes
         run: |
