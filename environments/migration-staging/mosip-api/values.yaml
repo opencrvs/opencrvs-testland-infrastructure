@@ -4,10 +4,9 @@ ingress:
 
 mosip_api:
   enabled: true
-  secrets:
-    mosip-integration-secret:
-      - OPENCRVS_MOSIP_CLIENT_ID:OPENCRVS_CLIENT_ID
-      - OPENCRVS_MOSIP_CLIENT_SECRET:OPENCRVS_CLIENT_SECRET
+  # The chart reads OPENCRVS_CLIENT_ID and OPENCRVS_CLIENT_SECRET from the
+  # Secret mosip-integration-client, which the opencrvs-services chart makes
+  # for the MOSIP integration.
 
 mosip_mock:
   enabled: true
