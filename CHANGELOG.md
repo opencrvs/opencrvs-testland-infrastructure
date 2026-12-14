@@ -9,6 +9,11 @@
 ### New features
 
 - Container registry other than Docker Hub. The `DOCKERHUB_ACCOUNT`, `DOCKERHUB_REPO`, `DOCKER_USERNAME` and `DOCKER_TOKEN` secrets are renamed to `REGISTRY_ORGANISATION`, `REGISTRY_REPOSITORY`, `REGISTRY_USERNAME` and `REGISTRY_TOKEN`, the new variable `REGISTRY_HOST` (default `docker.io`) sets the registry, and the pull secret is now `registry-credentials`. The secrets migration workflow copies the secrets, and `dockerhub-credentials` is still created next to the new pull secret [#14209](https://github.com/opencrvs/opencrvs-core/issues/14209)
+## 2.1.5
+
+### Improvements
+
+- Add an alert when a server needs a restart
 
 ### Improvements
 
@@ -43,6 +48,15 @@
 - SSH keys of users are now exactly the `ssh_keys` of the inventory, so a removed key loses access when the playbook runs with the `users` tag. When `additional_keys_for_provisioning_user` is set, it replaces all keys of the provisioning user and must include the key the provisioning connects with. Removed users lose their sudo rules, `~/.ssh` and `~/.kube`
 - Only `admin` users get `cluster-admin` now. Operators get a read-only Kubernetes role: no secrets, `exec`, port-forward or changes. Kubernetes access of removed users is withdrawn when the playbook runs with the `users` tag. Client certificates are valid for 400 days (`kube_user_cert_days`), so run the playbook at least once in that time
 - Added `e2e.yml` workflow that runs Playwright tests from the `COUNTRYCONFIG_REPOSITORY` repository against an environment. `deploy-opencrvs.yml` calls it after post-deploy validation when the environment has `E2E_ENABLED=true` (configured with `environment:init`). [#13345](https://github.com/opencrvs/opencrvs-core/issues/13345)
+## 2.1.2
+
+### Bug fixes
+
+- The GitHub to Kubernetes environment sync no longer prints secret manifests to the workflow log [#409](https://github.com/opencrvs/infrastructure/pull/409)
+
+## 2.1.1
+
+No changes
 
 ## 2.1.0 Release
 
