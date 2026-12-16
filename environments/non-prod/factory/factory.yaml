@@ -102,6 +102,11 @@ env:
   # (README.md, "Issue status"): <organization>/<project number>. Empty:
   # Factory does not change the status of an issue.
   FACTORY_ISSUE_PROJECT: opencrvs/4
+  # The flaky-e2e input files a test when the test has this many flaky runs in
+  # 7 days (see .env.example in opencrvs/factory). The dry run of 16 December
+  # found 74 tests at 3 flaky runs and 18 tests at 8. FLAKY_E2E_DRY_RUN is not
+  # set, so the input stays in dry run.
+  FLAKY_E2E_THRESHOLD: '8'
   # MCP clients such as Claude sign in to the Factory MCP server at this
   # WorkOS AuthKit domain (README.md, "MCP clients"). It must be the domain of
   # the WorkOS environment that the WORKOS_* secrets come from. It is not a
