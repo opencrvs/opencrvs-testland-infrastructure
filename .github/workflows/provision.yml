@@ -68,6 +68,13 @@ jobs:
       - ${{ inputs.environment }}
       - node
     environment: ${{ inputs.environment }}
+    env:
+      ANSIBLE_PERSISTENT_COMMAND_TIMEOUT: 10
+      ANSIBLE_SSH_TIMEOUT: 10
+      ANSIBLE_SSH_RETRIES: 5
+      ANSIBLE_HOST_KEY_CHECKING: "True"
+      ANSIBLE_SSH_EXTRA_ARGS: "-o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=~/.ssh/known_hosts"
+      ANSIBLE_FORCE_COLOR: "True"
     steps:
       - name: Set variables for ansible
         id: ansible-variables
@@ -112,12 +119,6 @@ jobs:
       - name: Run Ansible Playbook
         working-directory: ./infrastructure/server-setup
         env:
-          ANSIBLE_PERSISTENT_COMMAND_TIMEOUT: 10
-          ANSIBLE_SSH_TIMEOUT: 10
-          ANSIBLE_SSH_RETRIES: 5
-          ANSIBLE_HOST_KEY_CHECKING: "True"
-          ANSIBLE_SSH_EXTRA_ARGS: "-o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=~/.ssh/known_hosts"
-          ANSIBLE_FORCE_COLOR: "True"
           ENVIRONMENT: ${{ inputs.environment }}
           TAGS: ${{ inputs.tags }}
           EXTRA_VARS_FILE: ${{ steps.ansible-variables.outputs.EXTRA_VARS_FILE }}
@@ -137,3 +138,18 @@ jobs:
 
           # Add --verbose to get more output
           ansible-playbook playbook.yml "${args[@]}"
+      # A cancelled or timed out run never reaches the rescue blocks in k8s.yml
+      - name: Restore firewall default deny after a failed or cancelled run
+        if: ${{ (cancelled() || failure()) && contains(fromJSON('["all", "k8s"]'), inputs.tags) }}
+        working-directory: ./infrastructure/server-setup
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+        run: |
+          ansible-galaxy collection install -r galaxy-requirements.yml
+
+          args=(--inventory "../../environments/$ENVIRONMENT/inventory.yml")
+          if [ -f "../../environments/$ENVIRONMENT/inventory-vars.yml" ]; then
+            args+=(--extra-vars "@../../environments/$ENVIRONMENT/inventory-vars.yml")
+          fi
+
+          ansible-playbook ufw-restore-default-deny.yml "${args[@]}"

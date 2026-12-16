@@ -1,0 +1,16 @@
+# Run by the Provision workflow after a failed or cancelled run. A stopped ansible-playbook never reaches
+# the rescue blocks of k8s.yml, so the master could stay on the temporary default allow configuration.
+- name: Restore UFW default deny on the master
+  hosts: master
+  become: yes
+  gather_facts: no
+  tasks:
+    - name: Read UFW status
+      command: ufw status verbose
+      register: ufw_status
+      changed_when: false
+      failed_when: false
+
+    - name: Restore UFW default deny if incoming traffic is allowed by default
+      include_tasks: tasks/k8s/ufw-default-deny.yml
+      when: "'Default: allow (incoming)' in ufw_status.stdout"
