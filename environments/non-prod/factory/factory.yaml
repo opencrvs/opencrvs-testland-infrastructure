@@ -112,6 +112,11 @@ env:
   # the WorkOS environment that the WORKOS_* secrets come from. It is not a
   # secret. Empty: Factory does not serve the MCP endpoint.
   MASTRA_FACTORY_MCP_AUTHORIZATION_SERVER: https://spirited-invention-88-staging.authkit.app
+  # The supported release lines of the hotfix board, oldest first (README.md,
+  # "Hotfix board"). At start Factory checks that each branch release/<line>
+  # exists, and does not start the hotfix board when the check fails. Empty:
+  # no hotfix board.
+  FACTORY_HOTFIX_LINES: 2.0.x,2.1.x
 
 secrets:
   factory-secrets:

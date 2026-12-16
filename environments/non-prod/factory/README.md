@@ -93,7 +93,7 @@ Then generate a client secret and a private key. The last command in step 4 make
 
 Factory's reviews use `gh pr checks`, which needs the read-only access to Checks, Commit statuses and Actions.
 
-After you create the App, install it on `opencrvs/opencrvs-core` only.
+After you create the App, install it on `opencrvs/opencrvs-core` only. The hotfix board also needs `opencrvs/documentation` (see "Hotfix board").
 
 Pull requests from the App have a bot as author. Some opencrvs-core workflows skip bot pull requests: the feature environment deploy with E2E (`deploy-to-feature-environment.yml`) and the Claude review (`claude-review.yml`).
 
@@ -341,6 +341,18 @@ To connect a client:
 - **Claude Code:** run `claude mcp add --transport http factory https://factory.opencrvs.dev/mcp`, and then sign in from `/mcp`.
 
 Factory accepts only an access token that has the endpoint URL as its audience (`aud`). For each request, Factory also asks WorkOS if the user is still a member of the organization. So a person that you remove from the organization loses access at once.
+
+## Hotfix board
+
+The hotfix board runs the hotfix process of opencrvs-core: the fix on the oldest supported line, then forward-merge pull requests to the newer lines and to `develop`, then the patch release. People review and merge every pull request. `opencrvs/factory` describes the board in its README, in "The hotfix board".
+
+`FACTORY_HOTFIX_LINES` in `factory.yaml` names the supported lines, oldest first, for example `2.0.x,2.1.x`. When a new line starts, for example `release/2.2.x`, add it at the end and restart the deployment. At start Factory checks that each branch `release/<line>` exists. When the check fails, the log shows `[hotfix] The hotfix board does not start`, and the board does not start.
+
+The board needs:
+
+- The labels `hotfix:<line>` in opencrvs-core, one for each supported line.
+- The intake routes from the README of `opencrvs/factory`. An admin adds them to the project.
+- The GitHub App on `opencrvs/documentation` too, with write access to contents and pull requests. The release opens the release notes pull request there.
 
 ## Load and disk
 
