@@ -90,6 +90,9 @@
           include_tasks: tasks/k8s/init-master.yml
         - name: Include network plugin installation
           include_tasks: tasks/k8s/install-network-plugin.yml
+        - name: Encrypt Secrets at rest in etcd
+          include_tasks: tasks/k8s/etcd-encryption.yml
+          when: kube_etcd_encryption_key is defined and kube_etcd_encryption_key | trim != ''
         - name: Upgrade cluster
           include_tasks: tasks/k8s/upgrade-k8s-master.yml
       rescue:

@@ -1,0 +1,245 @@
+---
+# Encrypts Kubernetes Secrets at rest in etcd. Runs only when `kube_etcd_encryption_key` is set
+# (GitHub secret KUBE_ETCD_ENCRYPTION_KEY). Create the key with: head -c 32 /dev/urandom | base64
+# https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/
+#
+# The flag and the volume also go into the `kubeadm-config` ConfigMap. Without this, the next
+# `kubeadm upgrade apply` starts kube-apiserver without the flag and the Secrets become unreadable.
+#
+# `identity` is the second provider, so that Secrets stay readable until they are rewritten.
+#
+# Changing the key of a cluster that already encrypts is NOT handled here, and the task fails on
+# purpose. Rotate by hand: new key first, old key second, restart kube-apiserver, rewrite all
+# Secrets, then remove the old key.
+- name: Encrypt Secrets at rest in etcd
+  become: true
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  block:
+    - name: Check the etcd encryption key
+      ansible.builtin.assert:
+        that:
+          - kube_etcd_encryption_key | b64decode | length == 32
+        fail_msg: kube_etcd_encryption_key must be a base64 encoded 32 byte key
+        quiet: true
+      no_log: true
+
+    - name: Set the directory of the encryption config
+      ansible.builtin.set_fact:
+        etcd_enc_dir: "{{ '/data/kubernetes' if disk_encryption_key is defined else '/etc/kubernetes' }}"
+
+    - name: Set the paths and the key name
+      ansible.builtin.set_fact:
+        etcd_enc_config_path: "{{ etcd_enc_dir }}/encryption-config.yaml"
+        etcd_enc_kubeadm_config_path: /etc/kubernetes/kubeadm-etcd-encryption.yaml
+        etcd_enc_marker_path: "{{ etcd_enc_dir }}/.secrets-rewritten"
+        etcd_enc_key_name: "key-{{ kube_etcd_encryption_key | hash('sha256') | truncate(8, True, '') }}"
+
+    - name: Build the encryption config
+      ansible.builtin.set_fact:
+        etcd_enc_config_content: |
+          apiVersion: apiserver.config.k8s.io/v1
+          kind: EncryptionConfiguration
+          resources:
+            - resources:
+                - secrets
+              providers:
+                - secretbox:
+                    keys:
+                      - name: {{ etcd_enc_key_name }}
+                        secret: {{ kube_etcd_encryption_key }}
+                - identity: {}
+      no_log: true
+
+    - name: Create the directory of the encryption config
+      ansible.builtin.file:
+        path: "{{ etcd_enc_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+      when: disk_encryption_key is defined
+
+    - name: Check if kube-apiserver is already set up with the flag
+      ansible.builtin.command: >
+        grep -q -- '--encryption-provider-config={{ etcd_enc_config_path }}'
+        /etc/kubernetes/manifests/kube-apiserver.yaml
+      register: etcd_enc_manifest_flag
+      failed_when: false
+      changed_when: false
+
+    - name: Check if the encryption config would change
+      ansible.builtin.copy:
+        content: "{{ etcd_enc_config_content }}"
+        dest: "{{ etcd_enc_config_path }}"
+        owner: root
+        group: root
+        mode: "0600"
+      check_mode: true
+      register: etcd_enc_config_check
+      no_log: true
+
+    - name: Refuse to change the key of a cluster that already encrypts
+      ansible.builtin.fail:
+        msg: >-
+          kube-apiserver already uses {{ etcd_enc_config_path }} and the key in KUBE_ETCD_ENCRYPTION_KEY is different.
+          Rotate the key by hand (see the comment at the top of tasks/k8s/etcd-encryption.yml).
+      when:
+        - etcd_enc_manifest_flag.rc == 0
+        - etcd_enc_config_check.changed
+
+    - name: Write the encryption config
+      ansible.builtin.copy:
+        content: "{{ etcd_enc_config_content }}"
+        dest: "{{ etcd_enc_config_path }}"
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+
+    # FIXME: Remove in v2.3
+    - name: Read the ClusterConfiguration of kubeadm
+      ansible.builtin.command: >
+        kubectl -n kube-system get configmap kubeadm-config -o jsonpath='{.data.ClusterConfiguration}'
+      register: etcd_enc_cluster_config_raw
+      changed_when: false
+
+    # FIXME: Remove in v2.3
+    - name: Parse the ClusterConfiguration
+      ansible.builtin.set_fact:
+        etcd_enc_current: "{{ etcd_enc_cluster_config_raw.stdout | from_yaml }}"
+
+    # FIXME: Remove in v2.3
+    - name: Prepare the flag and the volume
+      ansible.builtin.set_fact:
+        etcd_enc_api_server: "{{ etcd_enc_current.apiServer | default({}) }}"
+
+    # FIXME: Remove in v2.3
+    - name: Merge the flag and the volume
+      ansible.builtin.set_fact:
+        etcd_enc_extra_args: >-
+          {{
+            (etcd_enc_api_server.extraArgs | default([]))
+              | rejectattr('name', 'equalto', 'encryption-provider-config') | list
+            + [{'name': 'encryption-provider-config', 'value': etcd_enc_config_path}]
+          }}
+        etcd_enc_extra_volumes: >-
+          {{
+            (etcd_enc_api_server.extraVolumes | default([]))
+              | rejectattr('name', 'equalto', 'etcd-encryption') | list
+            + [{
+                'name': 'etcd-encryption',
+                'hostPath': etcd_enc_config_path,
+                'mountPath': etcd_enc_config_path,
+                'readOnly': true,
+                'pathType': 'File'
+              }]
+          }}
+
+    # FIXME: Remove in v2.3
+    - name: Build the new ClusterConfiguration
+      ansible.builtin.set_fact:
+        etcd_enc_new: >-
+          {{
+            etcd_enc_current | combine({
+              'apiServer': etcd_enc_api_server | combine({
+                'extraArgs': etcd_enc_extra_args,
+                'extraVolumes': etcd_enc_extra_volumes
+              })
+            })
+          }}
+
+    # FIXME: Remove in v2.3
+    - name: Check if the ClusterConfiguration changes
+      ansible.builtin.set_fact:
+        etcd_enc_cluster_config_changed: "{{ etcd_enc_new != etcd_enc_current }}"
+
+    # FIXME: Remove in v2.3
+    - name: Read the advertise address of kube-apiserver
+      ansible.builtin.command: grep -oP '(?<=--advertise-address=)\S+' /etc/kubernetes/manifests/kube-apiserver.yaml
+      register: etcd_enc_advertise_address
+      changed_when: false
+
+    # FIXME: Remove in v2.3
+    - name: Write the kubeadm config for the change
+      ansible.builtin.copy:
+        dest: "{{ etcd_enc_kubeadm_config_path }}"
+        owner: root
+        group: root
+        mode: "0600"
+        content: |
+          apiVersion: {{ etcd_enc_current.apiVersion }}
+          kind: InitConfiguration
+          localAPIEndpoint:
+            advertiseAddress: {{ etcd_enc_advertise_address.stdout }}
+            bindPort: 6443
+          ---
+          {{ etcd_enc_new | to_nice_yaml }}
+
+    # FIXME: Remove in v2.3
+    - name: Back up the kube-apiserver manifest
+      ansible.builtin.copy:
+        src: /etc/kubernetes/manifests/kube-apiserver.yaml
+        dest: /etc/kubernetes/kube-apiserver.yaml.before-etcd-encryption
+        remote_src: true
+        force: false
+        owner: root
+        group: root
+        mode: "0600"
+
+    # FIXME: Remove in v2.3
+    - name: Upload the ClusterConfiguration to the kubeadm-config ConfigMap
+      ansible.builtin.command: >
+        kubeadm init phase upload-config kubeadm --config {{ etcd_enc_kubeadm_config_path }}
+      when: etcd_enc_cluster_config_changed | bool
+
+    # FIXME: Remove in v2.3
+    - name: Regenerate the kube-apiserver static pod manifest
+      ansible.builtin.command: >
+        kubeadm init phase control-plane apiserver --config {{ etcd_enc_kubeadm_config_path }}
+      when: etcd_enc_manifest_flag.rc != 0
+
+    # FIXME: Remove in v2.3
+    - name: Wait until kube-apiserver runs with the encryption config
+      ansible.builtin.shell: |
+        set -o pipefail
+        kubectl -n kube-system get pod -l component=kube-apiserver \
+          -o jsonpath='{.items[*].spec.containers[0].command}' \
+          | grep -q -- '--encryption-provider-config={{ etcd_enc_config_path }}'
+        kubectl get --raw=/readyz
+      args:
+        executable: /bin/bash
+      register: etcd_enc_apiserver_ready
+      until: etcd_enc_apiserver_ready.rc == 0
+      retries: 30
+      delay: 10
+      changed_when: false
+
+    # FIXME: Remove in v2.3
+    - name: Read the marker of the last rewrite
+      ansible.builtin.command: cat {{ etcd_enc_marker_path }}
+      register: etcd_enc_marker
+      failed_when: false
+      changed_when: false
+
+    # FIXME: Remove in v2.3
+    - name: Rewrite all Secrets so that they are stored encrypted
+      ansible.builtin.shell: |
+        set -o pipefail
+        kubectl get secrets --all-namespaces -o json | kubectl replace -f -
+      args:
+        executable: /bin/bash
+      register: etcd_enc_rewrite
+      until: etcd_enc_rewrite.rc == 0
+      retries: 3
+      delay: 10
+      when: etcd_enc_marker.stdout | trim != etcd_enc_key_name
+
+    # FIXME: Remove in v2.3
+    - name: Remember which key the Secrets were rewritten with
+      ansible.builtin.copy:
+        content: "{{ etcd_enc_key_name }}"
+        dest: "{{ etcd_enc_marker_path }}"
+        owner: root
+        group: root
+        mode: "0600"

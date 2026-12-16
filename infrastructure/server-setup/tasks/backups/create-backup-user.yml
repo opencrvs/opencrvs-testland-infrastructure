@@ -25,3 +25,32 @@
     group: backup
     mode: 0600
   when: backup_host_public_key is defined
+
+- name: Only require public key from the backup user "{{ backup_server_user }}"
+  blockinfile:
+    path: /etc/ssh/sshd_config
+    # Match block must have ending Match all
+    # https://linux.die.net/man/5/sshd_config
+    block: |
+      Match User {{ backup_server_user }}
+        PasswordAuthentication no
+        AuthenticationMethods publickey
+      Match all
+    marker: '# {mark} ANSIBLE MANAGED BLOCK FOR USER {{ backup_server_user }}'
+    validate: /usr/sbin/sshd -t -h /etc/ssh/ssh_host_ed25519_key -f %s
+  register: backup_user_ssh_rule
+
+- name: Check if SSH service exists
+  ansible.builtin.command: systemctl status ssh
+  register: backup_ssh_service
+  changed_when: false
+  failed_when: false
+  when: backup_user_ssh_rule is changed
+
+- name: Reload SSH service (ssh) for the rule of the backup user
+  service:
+    name: ssh
+    state: reloaded
+  when:
+    - backup_user_ssh_rule is changed
+    - backup_ssh_service.rc == 0
