@@ -6,6 +6,10 @@
 # as the QA environments. The pod can still use DNS, its own Postgres and the
 # public internet (GitHub, npm, the model provider).
 #
+# The public internet includes the public address of the Kubernetes API
+# server. So the pod can use the API with its service account token, and the
+# agents can too. agent-pods.yaml gives that service account its only rights.
+#
 # The cluster uses Calico, which enforces NetworkPolicy. The pod network is
 # 192.168.0.0/16, and the nodes and services use addresses in 10.0.0.0/8.
 apiVersion: networking.k8s.io/v1
@@ -45,6 +49,17 @@ spec:
       ports:
         - protocol: TCP
           port: 5432
+    # The Kubernetes API server, for the test pod tools of Factory
+    # (agent-pods.yaml). The pod calls the service address 10.96.0.1:443, and
+    # Calico checks the address after the service sends it on: the control
+    # plane node non-prod-1. `kubectl get endpointslice -n default -l
+    # kubernetes.io/service-name=kubernetes` shows it.
+    - to:
+        - ipBlock:
+            cidr: 10.0.1.3/32
+      ports:
+        - protocol: TCP
+          port: 6443
     - to:
         - ipBlock:
             cidr: 0.0.0.0/0

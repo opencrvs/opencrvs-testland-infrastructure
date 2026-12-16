@@ -1,0 +1,203 @@
+# The rights of Factory in Kubernetes (README.md, "Agent pods").
+#
+# The agents of Factory can:
+# - start a test pod, as a Job, in the namespace factory-runs, and read it,
+# - read the pods, the events and the logs of the E2E environment.
+#
+# The chart opencrvs-addon v2.2.0 cannot set a service account, so the
+# factory pod uses the service account "default" of the namespace factory.
+# The Postgres pod uses it too, but network-policy.yaml gives Postgres no
+# outgoing connections, so it cannot reach the Kubernetes API.
+#
+# An agent runs as the same user as the Factory server and can reach the
+# Kubernetes API, so it can use these rights directly, not only through the
+# tools of Factory. Keep them small: no secrets, no exec, nothing outside
+# these namespaces.
+#
+# Apply with: kubectl apply -f agent-pods.yaml
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: factory-runs
+  labels:
+    # No privileged pods, no hostPath, no host network or host ports. The data
+    # of Factory is on a hostPath volume of non-prod-3.
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/warn: restricted
+---
+# A test pod needs no token of the Kubernetes API.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: default
+  namespace: factory-runs
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: factory-runs
+  namespace: factory-runs
+spec:
+  hard:
+    # Factory starts one test pod at a time. A pod that ended does not count.
+    pods: "2"
+    count/jobs.batch: "10"
+    requests.cpu: "4"
+    requests.memory: 8Gi
+    requests.ephemeral-storage: 20Gi
+    limits.cpu: "4"
+    limits.memory: 8Gi
+    limits.ephemeral-storage: 20Gi
+    secrets: "0"
+    services: "0"
+    persistentvolumeclaims: "0"
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: factory-runs
+  namespace: factory-runs
+spec:
+  limits:
+    - type: Container
+      default:
+        cpu: "2"
+        memory: 4Gi
+        ephemeral-storage: 10Gi
+      defaultRequest:
+        cpu: "1"
+        memory: 2Gi
+        ephemeral-storage: 5Gi
+      max:
+        cpu: "2"
+        memory: 4Gi
+        ephemeral-storage: 10Gi
+---
+# A test pod gets no connections in, and can connect only to DNS and to
+# public addresses: GitHub, the npm registry and the E2E environment.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: test-pods
+  namespace: factory-runs
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress: []
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 169.254.0.0/16
+              - 100.64.0.0/10
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: factory-agent
+  namespace: factory-runs
+rules:
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["create", "get", "list", "watch", "delete"]
+  - apiGroups: [""]
+    resources: ["pods", "events"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: factory-agent
+  namespace: factory-runs
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: factory-agent
+subjects:
+  - kind: ServiceAccount
+    name: default
+    namespace: factory
+---
+# Read only. No secrets, no config maps, no exec.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: factory-reader
+  namespace: opencrvs-e2e
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "events"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "replicasets"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: factory-reader
+  namespace: opencrvs-e2e
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: factory-reader
+subjects:
+  - kind: ServiceAccount
+    name: default
+    namespace: factory
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: factory-reader
+  namespace: opencrvs-deps-e2e
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "events"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "replicasets"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: factory-reader
+  namespace: opencrvs-deps-e2e
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: factory-reader
+subjects:
+  - kind: ServiceAccount
+    name: default
+    namespace: factory
