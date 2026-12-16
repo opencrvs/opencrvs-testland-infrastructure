@@ -43,7 +43,11 @@ spec:
   hard:
     # Factory starts one test pod at a time. A pod that ended does not count.
     pods: "2"
-    count/jobs.batch: "10"
+    # A Job stays one day after it ends, so that the agent can read its log
+    # (ttlSecondsAfterFinished in opencrvs/factory). 50 Jobs in one day is
+    # more than the agents need. When the quota is full, e2e_run_test gets an
+    # error from Kubernetes until an old Job is deleted.
+    count/jobs.batch: "50"
     requests.cpu: "4"
     requests.memory: 8Gi
     requests.ephemeral-storage: 20Gi

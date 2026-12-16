@@ -50,10 +50,11 @@ spec:
         - protocol: TCP
           port: 5432
     # The Kubernetes API server, for the test pod tools of Factory
-    # (agent-pods.yaml). The pod calls the service address 10.96.0.1:443, and
-    # Calico checks the address after the service sends it on: the control
-    # plane node non-prod-1. `kubectl get endpointslice -n default -l
-    # kubernetes.io/service-name=kubernetes` shows it.
+    # (agent-pods.yaml). The Factory server calls the service address
+    # 10.96.0.1:443, and Calico checks the address after the service sends it
+    # on: the control plane node non-prod-1. Without this rule, the calls of
+    # the tools time out. When the control plane gets another address or more
+    # nodes, change the address here (README.md, "Agent pods").
     - to:
         - ipBlock:
             cidr: 10.0.1.3/32

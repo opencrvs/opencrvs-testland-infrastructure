@@ -159,6 +159,15 @@ kubectl create secret generic factory-slack \
 
 Run these commands from this folder:
 
+The rule for the API server in `network-policy.yaml` has the address of the control plane, `10.0.1.3`. Before you apply it, check that this command shows the same address and port `6443`:
+
+```bash
+kubectl get endpointslice -n default -l kubernetes.io/service-name=kubernetes \
+  -o jsonpath='{range .items[*]}{.endpoints[*].addresses[*]}{" port "}{.ports[*].port}{"\n"}{end}'
+```
+
+Then apply:
+
 ```bash
 kubectl apply -n factory -f network-policy.yaml
 kubectl apply -f agent-pods.yaml
@@ -367,6 +376,8 @@ The agents can run one E2E test many times in a test pod, and read the E2E envir
 - A Job stops after 3 hours, and Kubernetes deletes it one day after it ends.
 
 A test pod and the E2E runs of CI use the same environment, and a CI run clears its data. So `e2e_run_test` refuses to start while a CI run uses the environment, and `e2e_test_result` warns when a CI run started during the test. CI does not wait for a test pod, so a CI run that starts during a test can still change the result.
+
+The Factory server reaches the API server through a rule with the address of the control plane in `network-policy.yaml`. When the control plane gets another address or more nodes, the calls of the tools time out. Then run the `kubectl get endpointslice` command of "5. Install", put the addresses in the rule, and apply `network-policy.yaml` again.
 
 To turn the test pods off, remove `FACTORY_E2E_RUNS_NAMESPACE` from `factory.yaml` and restart the deployment. To remove the rights, run `kubectl delete -f agent-pods.yaml`.
 
