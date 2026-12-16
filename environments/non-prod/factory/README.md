@@ -45,7 +45,8 @@ The agents run in the same container as the server, as the same user. An agent c
 
 - Install the GitHub App only on the repositories that Factory must change.
 - Let Factory take only issues that maintainers label (for example `AI Friendly`). Do not let it take issues from outside authors without a check.
-- `network-policy.yaml` blocks connections from the pod to private addresses, so the agents cannot reach the QA environments or the Kubernetes API. The pod can connect to the public internet.
+- `network-policy.yaml` blocks connections from the pod to private addresses, so the agents cannot reach the QA environments. The pod can connect to the public internet, which includes the public address of the Kubernetes API server, and to the API server for the test pods (see "Agent pods").
+- The agents can use every right of the service account of the pod. `agent-pods.yaml` gives it its only rights. Do not give it more.
 - A person who links a Slack account can start agents from Slack, with the same rights as in the web UI. Install the Slack app only in the OpenCRVS workspace.
 
 ## Set up
@@ -158,8 +159,18 @@ kubectl create secret generic factory-slack \
 
 Run these commands from this folder:
 
+The rule for the API server in `network-policy.yaml` has the address of the control plane, `10.0.1.3`. Before you apply it, check that this command shows the same address and port `6443`:
+
+```bash
+kubectl get endpointslice -n default -l kubernetes.io/service-name=kubernetes \
+  -o jsonpath='{range .items[*]}{.endpoints[*].addresses[*]}{" port "}{.ports[*].port}{"\n"}{end}'
+```
+
+Then apply:
+
 ```bash
 kubectl apply -n factory -f network-policy.yaml
+kubectl apply -f agent-pods.yaml
 
 helm upgrade --install postgres oci://ghcr.io/opencrvs/opencrvs-addon \
   --version v2.2.0 -n factory -f postgres.yaml
@@ -341,6 +352,34 @@ To connect a client:
 - **Claude Code:** run `claude mcp add --transport http factory https://factory.opencrvs.dev/mcp`, and then sign in from `/mcp`.
 
 Factory accepts only an access token that has the endpoint URL as its audience (`aud`). For each request, Factory also asks WorkOS if the user is still a member of the organization. So a person that you remove from the organization loses access at once.
+
+## Agent pods
+
+The agents can run one E2E test many times in a test pod, and read the E2E environment. Root cause uses it to reproduce a flaky test, and Review can use it to check a fix. The tools are in `src/mastra/e2e-pods/` of `opencrvs/factory`:
+
+- `e2e_run_test` starts a Job in the namespace `factory-runs`. The pod downloads opencrvs-core at a commit, installs it as the E2E job of CI does, and runs `npx playwright test <file> --grep <test name> --repeat-each=<n> --retries=0` against `FACTORY_E2E_DOMAIN`. The image is `mcr.microsoft.com/playwright:v1.61.1-noble` (`FACTORY_E2E_IMAGE`).
+- `e2e_test_result` reads the state, the counts and the log of the pod.
+- `e2e_environment_pods` and `e2e_environment_logs` read the pods and the logs of `opencrvs-e2e` and `opencrvs-deps-e2e`. They cannot change anything.
+
+`agent-pods.yaml` gives the service account of the factory pod these rights and no other:
+
+| Namespace | Rights |
+| --- | --- |
+| `factory-runs` | Create, read and delete Jobs. Read pods, events and logs. |
+| `opencrvs-e2e`, `opencrvs-deps-e2e` | Read pods, events, logs, deployments, stateful sets and replica sets. |
+
+`factory-runs` has limits for the test pods:
+
+- Pod Security `baseline`: no privileged pods and no hostPath volumes. The data of Factory is on a hostPath volume.
+- At most 2 pods that run, 4 CPUs and 8 GiB of memory, and no secrets.
+- A pod can connect only to DNS and to public addresses.
+- A Job stops after 3 hours, and Kubernetes deletes it one day after it ends.
+
+A test pod and the E2E runs of CI use the same environment, and a CI run clears its data. So `e2e_run_test` refuses to start while a CI run uses the environment, and `e2e_test_result` warns when a CI run started during the test. CI does not wait for a test pod, so a CI run that starts during a test can still change the result.
+
+The Factory server reaches the API server through a rule with the address of the control plane in `network-policy.yaml`. When the control plane gets another address or more nodes, the calls of the tools time out. Then run the `kubectl get endpointslice` command of "5. Install", put the addresses in the rule, and apply `network-policy.yaml` again.
+
+To turn the test pods off, remove `FACTORY_E2E_RUNS_NAMESPACE` from `factory.yaml` and restart the deployment. To remove the rights, run `kubectl delete -f agent-pods.yaml`.
 
 ## Load and disk
 
