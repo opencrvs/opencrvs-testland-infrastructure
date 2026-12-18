@@ -23,9 +23,14 @@ countryconfig:
   secrets:
     reference-data-db-secret:
       - REFERENCE_DATA_DATABASE_URL
-    mosip-integration-secret:
-      - OPENCRVS_MOSIP_CLIENT_ID:MOSIP_INTEGRATION_CLIENT_ID
-      - OPENCRVS_MOSIP_CLIENT_SECRET:MOSIP_INTEGRATION_CLIENT_SECRET
+# The chart makes the Secret mosip-integration-client with a new client id and
+# secret, gives the client id to country config, and gives the hash of the
+# secret to events. Events makes the MOSIP system client that country config
+# declares in GET /config/integrations.
+integrations:
+  - name: MOSIP
+    secretName: mosip-integration-client
+
 postgres_on_deploy:
   secrets:
     reference-data-db-secret:
