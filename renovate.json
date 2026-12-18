@@ -62,6 +62,16 @@
     },
     {
       "customType": "regex",
+      "description": "OpenTelemetry Collector chart, OCI chart on ghcr.io installed by the Deploy Dependencies workflow",
+      "managerFilePatterns": ["/^\\.github/workflows/deploy-dependencies\\.yml$/"],
+      "matchStrings": ["\\bOTEL_COLLECTOR_CHART_VERSION:\\s*\"(?<currentValue>[^\"]+)\""],
+      "depNameTemplate": "opentelemetry-collector",
+      "packageNameTemplate": "ghcr.io/open-telemetry/opentelemetry-helm-charts/opentelemetry-collector",
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
       "description": "pgBackRest upstream version, installed from the PGDG apt repository as pgbackrest=<version>-*",
       "managerFilePatterns": ["/^infrastructure/server-setup/group_vars/all\\.yml$/"],
       "matchStrings": ["\\bpgbackrest_version:\\s*\"(?<currentValue>[^\"]+)\""],

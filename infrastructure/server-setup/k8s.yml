@@ -105,11 +105,18 @@
     - join-workers
     - k8s
   tasks:
-    - name: Include worker node join cluster
-      include_tasks: tasks/k8s/join-workers.yml
-      when: single_node == false
-    - name: Upgrade cluster
-      include_tasks: tasks/k8s/upgrade-k8s-workers.yml
+    - block:
+        - name: Include worker node join cluster
+          include_tasks: tasks/k8s/join-workers.yml
+          when: single_node == false
+        - name: Upgrade cluster
+          include_tasks: tasks/k8s/upgrade-k8s-workers.yml
+      rescue:
+        - name: Restore UFW default deny on the master after failure
+          include_tasks:
+            file: tasks/k8s/ufw-restore-on-failure.yml
+            apply:
+              delegate_to: "{{ groups['master'][0] }}"
 
 - name: Configure firewall
   hosts: master, workers

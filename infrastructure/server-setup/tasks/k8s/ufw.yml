@@ -11,7 +11,7 @@
       shell: |
         ufw status numbered \
           | grep 'Managed by OpenCRVS Ansible' \
-          | grep -vE '\b(22|80|443)(/tcp|/udp)?\b' \
+          | grep -vE '^\[ *[0-9]+\] +(22|80|443)(/tcp|/udp)?( \(v6\))? +ALLOW IN +Anywhere( \(v6\))? ' \
           | tac \
           | sed -n 's/^\[\s*\([0-9]\+\)\].*/\1/p' \
           | while read rule; do

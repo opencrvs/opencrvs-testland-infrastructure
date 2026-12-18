@@ -5,6 +5,7 @@
 ### Improvements
 
 - Added SSH host key validation for the backup server
+- Deploy Dependencies now installs the OpenTelemetry Collector chart at the version pinned in `OTEL_COLLECTOR_CHART_VERSION` from the OCI registry `ghcr.io`, instead of the newest chart of the `open-telemetry.github.io` Helm repository
 
 ### New features
 
