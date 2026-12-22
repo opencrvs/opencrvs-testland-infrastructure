@@ -25,7 +25,7 @@ imagePullSecrets:
 # The short commit SHA of the version to run (README.md, "Update").
 image:
   name: ghcr.io/opencrvs/dashboard
-  tag: b34d565
+  tag: fd004a0
 
 resources:
   requests:
