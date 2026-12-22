@@ -1,0 +1,64 @@
+# OpenCRVS dev dashboard values for the generic `opencrvs-addon` chart.
+#
+# README.md in this folder has the full setup: DNS, WorkOS, GitHub App and
+# secrets. Install into the "dashboard" namespace with:
+#   helm upgrade --install dashboard oci://ghcr.io/opencrvs/opencrvs-addon \
+#     --version v2.2.0 -n dashboard -f dashboard.yaml
+
+app_name: dashboard
+hostname: dashboard.opencrvs.dev
+
+service:
+  enabled: true
+  port: 80
+  container_port: 4600
+
+ingress:
+  enabled: true
+  ssl_enabled: true
+  tls_resolver: letsencrypt
+
+# The image is private (README.md, "Namespace and secrets").
+imagePullSecrets:
+  - name: ghcr-pull
+
+# The short commit SHA of the version to run (README.md, "Update").
+image:
+  name: ghcr.io/opencrvs/dashboard
+  tag: fd004a0
+
+resources:
+  requests:
+    memory: '128Mi'
+    cpu: '50m'
+  limits:
+    memory: '512Mi'
+    cpu: '500m'
+
+probes:
+  enabled: true
+  liveness:
+    path: /healthz
+    periodSeconds: 30
+    timeoutSeconds: 5
+  readiness:
+    path: /healthz
+    periodSeconds: 10
+    timeoutSeconds: 5
+  startup:
+    path: /healthz
+    periodSeconds: 5
+    timeoutSeconds: 5
+
+env:
+  PUBLIC_URL: https://dashboard.opencrvs.dev
+
+secrets:
+  dashboard-secrets:
+    - WORKOS_API_KEY
+    - WORKOS_CLIENT_ID
+    - WORKOS_ORGANIZATION_ID
+    - COOKIE_SECRET
+    - GITHUB_APP_ID
+    - GITHUB_APP_INSTALLATION_ID
+    - GITHUB_APP_PRIVATE_KEY
