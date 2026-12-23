@@ -177,7 +177,12 @@ helm upgrade --install postgres oci://ghcr.io/opencrvs/opencrvs-addon \
 
 helm upgrade --install factory oci://ghcr.io/opencrvs/opencrvs-addon \
   --version v2.2.0 -n factory -f factory.yaml
+
+kubectl -n factory patch deployment factory --type merge \
+  -p '{"spec":{"strategy":{"type":"Recreate","rollingUpdate":null}}}'
 ```
+
+The patch makes a restart stop the old pod before the new one starts. Factory expects one server. With a rolling update, both pods resume the same agent runs for about a minute, and the entrypoint of the image deletes the thread locks of the old pod while it still runs. The opencrvs-addon chart has no value for the strategy, so it is a patch. `helm upgrade` keeps it, because the chart does not set the field. A new install needs the patch again.
 
 Factory creates its tables when it starts. Check the start with:
 
@@ -398,7 +403,11 @@ A push to `main` in `opencrvs/factory` publishes a new `latest` image. To use it
 kubectl -n factory rollout restart deployment/factory
 ```
 
-A restart stops the agent sessions that run at that time.
+A restart stops the agent sessions that run at that time. With the strategy `Recreate` (see "5. Install"), Factory is down for about a minute. Check the strategy with:
+
+```bash
+kubectl -n factory get deployment factory -o jsonpath='{.spec.strategy.type}'
+```
 
 ## Backups
 
